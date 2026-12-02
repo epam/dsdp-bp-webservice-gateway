@@ -1,0 +1,23 @@
+{{- if .Values.istio.sidecar.enabled -}}
+apiVersion: security.istio.io/v1beta1
+kind: RequestAuthentication
+metadata:
+  name: {{ include "bp-webservice-gateway.fullname" . }}
+  labels:
+    {{- include "bp-webservice-gateway.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "bp-webservice-gateway.selectorLabels" . | nindent 6 }}
+  jwtRules:
+    - issuer: {{ include "issuer.officer" . }}
+      jwksUri: {{ include "jwksUri.officer" . }}
+      fromHeaders:
+        - name: X-Access-Token
+      forwardOriginalToken: true
+    - issuer: {{ include "issuer.citizen" . }}
+      jwksUri: {{ include "jwksUri.citizen" . }}
+      fromHeaders:
+        - name: X-Access-Token
+      forwardOriginalToken: true
+{{- end }}

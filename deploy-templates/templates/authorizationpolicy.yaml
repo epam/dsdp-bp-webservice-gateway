@@ -1,0 +1,32 @@
+{{- if .Values.istio.sidecar.enabled -}}
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: {{ include "bp-webservice-gateway.fullname" . }}
+  labels:
+    {{- include "bp-webservice-gateway.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "bp-webservice-gateway.selectorLabels" . | nindent 6 }}
+  action: DENY
+  rules:
+    - from:
+        - source:
+            notRequestPrincipals:
+              - "*"
+      to:
+        - operation:
+            notPaths:
+              {{- if eq .Values.global.deploymentMode "development" }}
+              - /actuator*
+              - /swagger
+              - /swagger-ui/*
+              - /v3*
+              {{- else }}
+              - /actuator/health*
+              - /actuator/prometheus*
+              {{- end }}
+              - /ws*
+              - /per-bp/soap*
+{{- end }}

@@ -1,0 +1,1 @@
+1. Application bp-webservice-gateway has been successfully deployed!!

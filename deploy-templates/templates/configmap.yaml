@@ -1,0 +1,152 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "bp-webservice-gateway.fullname" . }}
+  labels:
+    {{- include "bp-webservice-gateway.labels" . | nindent 4 }}
+data:
+  application.yaml: |
+    server:
+      port: {{ .Values.container.port }}
+
+    management:
+      endpoints:
+        access:
+          default: none
+        web:
+          exposure:
+            include: "health,prometheus"
+      health:
+        readinessState:
+          enabled: true
+        livenessState:
+          enabled: true
+      endpoint:
+        health:
+          probes:
+            enabled: true
+      opentelemetry:
+        enabled: true
+        tracing:
+          export:
+            otlp:
+              endpoint: {{ .Values.otelExporter.endpoint }}
+      tracing:
+        export:
+          enabled: true
+        propagation:
+          produce: ["w3c", "b3"]
+          consume: ["w3c", "b3"]
+        sampling:
+          probability: 0.1
+
+    spring:
+      cloud:
+        kubernetes:
+          enabled: false
+        openfeign:
+          httpclient:
+            hc5:
+              enabled: true
+            maxConnections: 200
+            maxConnectionsPerRoute: 50
+          client:
+            config:
+              default:
+                connectTimeout: 5000
+                readTimeout: 30000
+    {{- if eq .Values.s3.transportProtocol "https" }}
+      ssl:
+        bundle:
+          pem:
+            s3:
+              truststore:
+                certificate: /certs/s3/ca.crt
+    {{- end }}
+
+    springdoc:
+      api-docs:
+        enabled: {{ eq .Values.global.deploymentMode "development" }}
+      swagger-ui:
+        enabled: {{ eq .Values.global.deploymentMode "development" }}
+
+    platform:
+      security:
+        enabled: true
+        whitelist:
+          - /ws/**
+          - /per-bp/soap/**
+          {{- if eq .Values.global.deploymentMode "development" }}
+          - /actuator/**
+          - /swagger
+          - /v3/api-docs/**
+          - /swagger-ui/**
+          {{- else }}
+          - /actuator/health/**
+          - /actuator/prometheus
+          {{- end }}
+
+    logging:
+      level:
+        root: {{ .Values.logLevel | upper }}
+
+    digital-signature:
+      provider: {{ .Values.digitalSignature.provider }}
+
+    bpms:
+      url: ${BPMS_URL:{{ .Values.bpms.url }}}
+
+    digital-signature-service:
+      url: ${DIGITAL_SIGNATURE_SERVICE_URL:}
+
+    keycloak:
+      url: {{ .Values.keycloak.url }}
+      realm: {{ .Release.Namespace }}-{{ .Values.keycloak.realms.officer }}
+      client-id: ${KEYCLOAK_CLIENT_ID:{{ .Values.keycloak.client.id }}}
+      client-secret: ${KEYCLOAK_CLIENT_SECRET:}
+
+    storage:
+      form-data:
+        type: {{ .Values.storage.formData.type }}
+      backend:
+        ceph:
+          http-endpoint: {{ .Values.s3.transportProtocol }}://{{ .Values.s3.host }}
+          access-key: ${CEPH_ACCESS_KEY:}
+          secret-key: ${CEPH_SECRET_KEY:}
+          bucket: ${CEPH_BUCKET_NAME:{{ (index .Values.storage.ceph "bucketName") }}}
+     
+    inbound:
+      process_definitions:
+      {{- if .Values.inbound.processDefs }}
+        {{- range .Values.inbound.processDefs }}
+        - process_definition_id: {{ .processDefinitionId }}
+          start_vars: {{ .startVars | toJson }}
+          return_vars: {{ .returnVars | toJson }}
+          requires_signature: {{ .requiresSignature | default false }}
+        {{- end }}
+      {{- else }}
+        []
+      {{- end }}
+
+    bp-gateway:
+      public-base-url: {{ .Values.bpGateway.publicBaseUrl | default (printf "https://%s" (include "bp-webservice-gateway.hostname" .)) }}
+      endpoints:
+      {{- if .Values.bpGateway.endpoints }}
+        {{- range .Values.bpGateway.endpoints }}
+        - bpName: {{ .bpName }}
+          authEnabled: {{ .authEnabled | default false }}
+          {{- if .roles }}
+          roles: {{ .roles | toJson }}
+          {{- end }}
+          {{- if .rateLimit }}
+          rateLimit:
+            enabled: {{ .rateLimit.enabled | default false }}
+            algorithm: {{ .rateLimit.algorithm | default "fixed-window" }}
+            windowSizeMs: {{ .rateLimit.windowSizeMs | default 10000 }}
+            maxRequestCount: {{ .rateLimit.maxRequestCount | default 20 }}
+            shardCount: {{ .rateLimit.shardCount | default 4 }}
+          {{- end }}
+        {{- end }}
+      {{- else }}
+        []
+      {{- end }}

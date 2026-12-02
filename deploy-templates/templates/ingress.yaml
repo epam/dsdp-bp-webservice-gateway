@@ -1,0 +1,27 @@
+{{- if and .Values.ingress.enabled (eq .Values.global.deploymentMode "development") -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "bp-webservice-gateway.fullname" . }}
+  labels:
+    {{- include "bp-webservice-gateway.labels" . | nindent 4 }}
+  {{- if .Values.ingress.ingressClassName }}
+  annotations:
+    kubernetes.io/ingress.class: {{ .Values.ingress.ingressClassName | quote }}
+  {{- end }}
+spec:
+  {{- if .Values.ingress.ingressClassName }}
+  ingressClassName: {{ .Values.ingress.ingressClassName }}
+  {{- end }}
+  rules:
+    - host: {{ include "bp-webservice-gateway.hostname" . }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "bp-webservice-gateway.fullname" . }}
+                port:
+                  name: api
+{{- end }}

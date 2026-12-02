@@ -1,0 +1,226 @@
+global:
+  # -- Deployment mode ("development" enables Prometheus endpoint)
+  deploymentMode: null
+  # -- Deployment strategy for the rollout (e.g. Recreate, RollingUpdate)
+  deploymentStrategy: Recreate
+  # -- Override registry for all images
+  imageRegistry: ""
+  # -- Global image pull secrets (overrides image.pullSecrets when set)
+  imagePullSecrets: []
+
+# -- Pod affinity rules
+affinity: {}
+# -- Auto-mount service account token into pods
+automountServiceAccountToken: true
+# -- Kubernetes cluster name (used in tracing labels)
+clusterName: ""
+
+bpms:
+  # -- Camunda REST API base URL
+  url: http://bpms:8080
+
+otelExporter:
+  endpoint: http://jaeger-collector.opentelemetry-operator:4318/v1/traces
+
+digitalSignature:
+  # -- Digital signature provider: "nop" (disabled) or "dso" (real DSO service)
+  provider: nop   # set to "dss" in production
+
+# -- Keycloak settings
+keycloak:
+  # -- Keycloak base URL
+  url: "https://keycloak.example.com/auth"
+  # -- Path suffix for JWKS endpoint
+  certificatesEndpoint: /protocol/openid-connect/certs
+  client:
+    # -- Keycloak client id used to request the client-credentials token
+    id: bp-webservice-gateway
+    # -- Secret holding the client credentials (keys: clientId optional, clientSecret)
+    secretName: keycloak-client-bp-webservice-gateway-secret
+    # -- Key of the client secret in the secret
+    secretKey: clientSecret
+  realms:
+    # -- Officer realm name
+    officer: officer-portal
+    # -- Citizen realm name
+    citizen: citizen-portal
+    # -- Admin realm name
+    admin: admin
+
+container:
+  # -- Additional env vars injected into the container (Helm tpl string)
+  extraEnvVars: ""
+  # -- Additional volume mounts (Helm tpl string)
+  extraVolumeMounts: ""
+  # -- Additional volumes (Helm tpl string)
+  extraVolumes: ""
+  # -- Liveness probe configuration (Helm tpl string)
+  livenessProbe: |
+    httpGet:
+      path: /actuator/health/liveness
+      port: {{ .Values.container.port }}
+      httpHeaders:
+        - name: X-B3-Sampled
+          value: "0"
+    failureThreshold: 10
+    initialDelaySeconds: 70
+    periodSeconds: 10
+    successThreshold: 1
+    timeoutSeconds: 5
+  # -- Container HTTP port
+  port: 8080
+  # -- Readiness probe configuration (Helm tpl string)
+  readinessProbe: |
+    httpGet:
+      path: /actuator/health/readiness
+      port: {{ .Values.container.port }}
+      httpHeaders:
+        - name: X-B3-Sampled
+          value: "0"
+    failureThreshold: 30
+    initialDelaySeconds: 30
+    periodSeconds: 10
+    successThreshold: 1
+    timeoutSeconds: 1
+  # -- CPU/memory resource requests and limits
+  resources:
+    limits: {}
+    requests: {}
+  # -- Container-level security context
+  securityContext: {}
+  # -- Startup probe configuration (Helm tpl string, empty = disabled)
+  startupProbe: ""
+
+# -- DNS policy for pods
+dnsPolicy: ClusterFirst
+# -- Cluster DNS wildcard domain used to build hostnames
+dnsWildcard: svc.cluster.local
+# -- Additional init containers (Helm tpl string)
+extraInitContainers: ""
+# -- Outbound ports excluded from Istio traffic interception
+extraTrafficExcludeOutboundPorts: "9000"
+# -- Override the full release name
+fullnameOverride: ""
+
+image:
+  # -- Image pull policy
+  pullPolicy: IfNotPresent
+  # -- Image pull secrets
+  pullSecrets:
+    - regcred
+  # -- Docker image repository
+  repository: bp-webservice-gateway
+  # -- Docker image tag
+  tag: latest
+
+ingress:
+  # -- Enable ingress
+  enabled: true
+  # -- Ingress class name
+  ingressClassName: ""
+
+istio:
+  sidecar:
+    # -- Inject Istio sidecar proxy
+    enabled: true
+    # -- Enable CPU/memory limits on the Istio proxy
+    requestsLimitsEnabled: true
+    # -- Istio proxy resource limits/requests
+    resources:
+      limits: {}
+      requests: {}
+
+# -- Pod lifecycle hooks
+lifecycleHooks: {}
+# -- Log level (mapped to Spring logging.level.root)
+logLevel: info
+# -- Override the chart name
+nameOverride: ""
+# -- Node selector for pod scheduling
+nodeSelector: {}
+# -- Extra annotations added to pods
+podAnnotations: {}
+# -- Pod-level security context
+podSecurityContext: {}
+
+# -- Number of pod replicas
+replicas: 1
+
+s3:
+  # -- Secret key name for S3 TLS CA certificate
+  certSecretKey: ""
+  # -- Secret name containing S3 TLS CA certificate
+  certSecretName: ""
+  # -- S3/MinIO hostname
+  host: ""
+  # -- Transport protocol for S3 connection ("http" or "https")
+  transportProtocol: http
+
+# -- Custom scheduler name (empty = default scheduler)
+schedulerName: ""
+
+service:
+  # -- Service port
+  port: 8080
+  # -- Service type
+  type: ClusterIP
+
+serviceAccount:
+  # -- Create a dedicated service account
+  create: true
+  # -- Service account name override (generated from fullname when empty)
+  name: ""
+
+serviceMonitor:
+  # -- Enable Prometheus ServiceMonitor
+  enabled: false
+  # -- Prometheus scrape interval
+  interval: 15s
+  # -- Actuator metrics endpoint path
+  scrapePath: /actuator/prometheus
+
+storage:
+  formData:
+    # -- Form-data storage backend: "ceph" (MinIO/S3-compatible) or "redis"
+    type: ceph
+  ceph:
+    # -- Kubernetes secret name for Ceph credentials
+    secretName: form-data-ceph-bucket
+    # -- Ceph/MinIO bucket name
+    bucketName: form-data-bucket
+
+# -- Horizontal Pod Autoscaler configuration
+autoscaling:
+  # -- Enable HPA
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 80
+
+# -- Termination grace period in seconds
+terminationGracePeriodSeconds: 30
+# -- Pod tolerations
+tolerations: []
+
+# -- Allowed inbound business process definitions
+inbound:
+  processDefs: []
+  # - processDefinitionId: my-process
+  #   startVars: [inputVar]
+  #   returnVars: [resultVar]
+  #   requiresSignature: false
+
+# -- Per-BP CXF endpoint configuration
+bpGateway:
+  # -- Public base URL for per-BP WSDL generation
+  publicBaseUrl: ""
+  # -- List of per-BP endpoint configurations
+  endpoints: []
+  # - bpName: my-process
+  #   authEnabled: false
+  #   roles: []
+  #   rateLimit:
+  #     enabled: true
+  #     algorithm: fixed-window
+  #     windowSizeMs: 10000
+  #     maxRequestCount: 20

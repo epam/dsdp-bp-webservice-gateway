@@ -1,0 +1,11 @@
+apiVersion: v2
+name: bp-webservice-gateway
+description: SOAP/REST gateway for starting Camunda business processes from external systems
+type: application
+version: 1.0.0
+appVersion: 1.0.0
+home: https://github.com/epam/dsdp-bp-webservice-gateway
+sources:
+  - https://github.com/epam/dsdp-bp-webservice-gateway
+maintainers:
+  - name: DEV Team

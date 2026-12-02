@@ -1,0 +1,68 @@
+server:
+  port: 8080
+
+management:
+  tracing:
+    export:
+      enabled: false  # Disable OTLP export locally (no collector)
+    propagation:
+      produce: ["w3c", "b3"]
+      consume: ["w3c", "b3"]
+  opentelemetry:
+    enabled: false
+  endpoints:
+    access:
+      default: none
+    web:
+      exposure:
+        include: "health"
+  endpoint:
+    health:
+      access: read-only
+      show-details: never
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState, webServices
+    prometheus:
+      access: read-only
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+    kubernetes:
+      enabled: false
+
+platform:
+  security:
+    enabled: true
+    whitelist:
+      - /ws/**
+      - /swagger
+      - /v3/api-docs/**
+      - /swagger-ui/**
+      - /actuator/**
+
+# "dso" = use digital-signature-service-client (DigitalSignatureOverrideConfig).
+# "nop" = no-op stub (NopDigitalSignatureConfig from core-image); use for local dev.
+digital-signature:
+  provider: nop
+
+storage:
+  application-context:
+    type: external
+  externalContext:
+    service:
+      base-url: http://localhost:8081  # override via ConfigMap in production
+
+# No BPs configured by default; override via ConfigMap in production
+inbound:
+  process_definitions: []
+
+# Runtime overrides expected from Kubernetes ConfigMap:
+# bpms.url, digital-signature-service.url, keycloak.*,
+# storage.externalContext.service.base-url,
+# digital-signature.provider: dso
+# inbound.process_definitions[]

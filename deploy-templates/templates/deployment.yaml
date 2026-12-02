@@ -1,0 +1,162 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "bp-webservice-gateway.fullname" . }}
+  labels:
+    {{- include "bp-webservice-gateway.labels" . | nindent 4 }}
+  annotations:
+    reloader.stakater.com/auto: "true"
+spec:
+  replicas: {{ .Values.replicas }}
+  selector:
+    matchLabels:
+      {{- include "bp-webservice-gateway.selectorLabels" . | nindent 6 }}
+  strategy:
+    type: {{ .Values.global.deploymentStrategy }}
+  template:
+    metadata:
+      annotations:
+        {{- if .Values.istio.sidecar.enabled }}
+        sidecar.istio.io/inject: "true"
+        traffic.sidecar.istio.io/excludeOutboundPorts: {{ .Values.extraTrafficExcludeOutboundPorts | quote }}
+        {{- include "bp-webservice-gateway.istioResources" . | nindent 8 }}
+        {{- end }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "bp-webservice-gateway.selectorLabels" . | nindent 8 }}
+    spec:
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "bp-webservice-gateway.serviceAccountName" . }}
+      dnsPolicy: {{ .Values.dnsPolicy }}
+      {{- if .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- range .Values.global.imagePullSecrets }}
+        - name: {{ . }}
+        {{- end }}
+      {{- else }}
+      imagePullSecrets:
+        {{- range .Values.image.pullSecrets }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
+      {{- if .Values.extraInitContainers }}
+      initContainers:
+        {{- tpl .Values.extraInitContainers . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: {{ .Chart.Name }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.container.port }}
+              protocol: TCP
+          env:
+            - name: BPMS_URL
+              value: {{ .Values.bpms.url | quote }}
+            - name: SPRING_CONFIG_ADDITIONAL_LOCATION
+              value: /app/config/
+            - name: SPRING_PROFILES_ACTIVE
+              value: {{ if eq .Values.global.deploymentMode "development" }}"development"{{ else }}""{{ end }}
+            - name: JAVA_OPTS
+              value: "-Xms256m -Xmx512m"
+            - name: KEYCLOAK_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.keycloak.client.secretName }}
+                  key: clientId
+                  optional: true
+            - name: KEYCLOAK_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.keycloak.client.secretName }}
+                  key: {{ .Values.keycloak.client.secretKey }}
+                  optional: true
+            - name: DIGITAL_SIGNATURE_SERVICE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: digital-signature-service-credentials
+                  key: url
+                  optional: true
+            {{- if eq .Values.storage.formData.type "ceph" }}
+            - name: CEPH_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.storage.ceph.secretName }}
+                  key: accessKey
+                  optional: true
+            - name: CEPH_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.storage.ceph.secretName }}
+                  key: secretKey
+                  optional: true
+            - name: CEPH_BUCKET_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.storage.ceph.secretName }}
+                  key: bucketName
+                  optional: true
+            {{- end }}
+            {{- if .Values.container.extraEnvVars }}
+            {{- tpl .Values.container.extraEnvVars . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.container.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.container.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: /app/config
+              readOnly: true
+            {{- if .Values.container.extraVolumeMounts }}
+            {{- tpl .Values.container.extraVolumeMounts . | nindent 12 }}
+            {{- end }}
+          {{- if .Values.container.livenessProbe }}
+          livenessProbe:
+            {{- tpl .Values.container.livenessProbe . | nindent 12 }}
+          {{- end }}
+          {{- if .Values.container.readinessProbe }}
+          readinessProbe:
+            {{- tpl .Values.container.readinessProbe . | nindent 12 }}
+          {{- end }}
+          {{- if .Values.container.startupProbe }}
+          startupProbe:
+            {{- tpl .Values.container.startupProbe . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.lifecycleHooks }}
+          lifecycle:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "bp-webservice-gateway.fullname" . }}
+        {{- if .Values.container.extraVolumes }}
+        {{- tpl .Values.container.extraVolumes . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.schedulerName }}
+      schedulerName: {{ .Values.schedulerName }}
+      {{- end }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
